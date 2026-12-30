@@ -10,7 +10,7 @@ import androidx.core.graphics.PathParser;
 import java.util.function.IntConsumer;
 public class MainActivity extends Activity {
   LinearLayout card, l; TextView status; String picking, screen = "";
-  boolean dark; int BG, CARD, ROW, INK, SUB, ACC, ON_ACC, SOFT, TITLE;
+  final java.util.Map<String, Integer> places = new java.util.HashMap<>(); int restoreY; boolean dark; int BG, CARD, ROW, INK, SUB, ACC, ON_ACC, SOFT, TITLE;
   static final String I_ACC = "M12 2a2 2 0 1 0 0 4 2 2 0 1 0 0-4zM3 7h18v2h-6v13h-2v-6h-2v6H9V9H3z";
   static final String I_SUN = "M12 7a5 5 0 1 0 0 10 5 5 0 1 0 0-10zM11 1h2v4h-2zM11 19h2v4h-2zM1 11h4v2H1zM19 11h4v2h-4z";
   static final String I_BELL = "M12 2c-4 0-6 3-6 7v6l-2 3h16l-2-3V9c0-4-2-7-6-7zm-2 17h4l-2 3z";
@@ -38,9 +38,10 @@ public class MainActivity extends Activity {
     ON_ACC = dark ? 0xFF06302B : 0xFFFFFFFF; SOFT = dark ? 0xFF2B423D : 0xFFC4E5DE; TITLE = dark ? 0xFF8FE0D3 : 0xFF0F4F4A;
     getWindow().setStatusBarColor(BG); getWindow().setNavigationBarColor(BG);
     getWindow().getDecorView().setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+    restoreY = b == null ? 0 : b.getInt("y");
     show(b == null ? "" : b.getString("screen", ""));
   }
-  protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putString("screen", screen); }
+  protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putString("screen", screen); if (l != null) b.putInt("y", ((ScrollView) l.getParent()).getScrollY()); }
   public void onBackPressed() { if (screen.isEmpty()) finish(); else show(""); }
 
   TextView text(String s, float size, int color) { TextView t = new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color); return t; }
@@ -58,10 +59,14 @@ public class MainActivity extends Activity {
 
   void show(String name) {
     ScrollView old = l == null ? null : (ScrollView) l.getParent();
-    int y = old != null && name.equals(screen) ? old.getScrollY() : 0;
+    if (old != null) places.put(screen, old.getScrollY());
+    boolean changed = old != null && !name.equals(screen);
+    // al volver o redibujar se recupera la posición; un menú nuevo empieza arriba
+    int y = old == null ? restoreY : !changed || name.isEmpty() ? places.getOrDefault(name, 0) : 0;
     screen = name; status = null;
     l = new LinearLayout(this); l.setOrientation(1); l.setPadding(dp(16), dp(16), dp(16), dp(32));
-    ScrollView sv = new ScrollView(this); sv.setBackgroundColor(BG); sv.addView(l); setContentView(sv); sv.post(() -> sv.scrollTo(0, y));
+    ScrollView sv = new Bounce(); sv.setBackgroundColor(BG); sv.addView(l); setContentView(sv); sv.post(() -> sv.scrollTo(0, y));
+    if (changed) { l.setAlpha(0); l.setTranslationX(dp(name.isEmpty() ? -22 : 22)); l.animate().alpha(1).translationX(0).setDuration(220); }
     l.addView(text("QuickShade", 20, INK));
     if (!name.isEmpty()) {
       TextView h = text("←   " + name, 28, INK); h.setPadding(0, dp(20), 0, dp(14)); h.setOnClickListener(v -> show("")); l.addView(h);
@@ -96,7 +101,41 @@ public class MainActivity extends Activity {
         slider("Velocidad (%)", "speed", 100, 50, 200);
         break;
       default:
-        section("QuickShade"); card.addView(text("Versión 2.3\nPanel de ajustes rápidos", 14, INK), lp(-1, -2, 0, 8));
+        section("QuickShade"); card.addView(text("Versión 2.3.1\nPanel de ajustes rápidos", 14, INK), lp(-1, -2, 0, 8));
+    }
+  }
+
+  // pulsación muy leve
+  void press(View v) {
+    v.setOnTouchListener((x, e) -> {
+      boolean down = e.getAction() == 0 || e.getAction() == 2;
+      x.animate().scaleX(down ? .975f : 1).scaleY(down ? .975f : 1).setDuration(down ? 70 : 160);
+      return false;
+    });
+  }
+  // rebote suave al llegar al principio o al final
+  class Bounce extends ScrollView {
+    float lastY, pull; boolean touching, held;
+    Bounce() { super(MainActivity.this); setOverScrollMode(View.OVER_SCROLL_NEVER); }
+    public void requestDisallowInterceptTouchEvent(boolean d) { held = d; super.requestDisallowInterceptTouchEvent(d); }
+    void back() { pull = 0; getChildAt(0).animate().translationY(0).setDuration(320).setInterpolator(new android.view.animation.OvershootInterpolator(1.4f)); }
+    public boolean dispatchTouchEvent(MotionEvent e) {
+      int a = e.getAction();
+      if (a == 0) { touching = true; held = false; lastY = e.getRawY(); }
+      if (a == 2 && !held) {
+        float dy = e.getRawY() - lastY; lastY = e.getRawY();
+        if ((dy > 0 && !canScrollVertically(-1)) || (dy < 0 && !canScrollVertically(1))) {
+          pull += dy; getChildAt(0).animate().cancel(); getChildAt(0).setTranslationY(pull * .22f);
+        } else if (pull != 0) back();
+      }
+      if (a == 1 || a == 3) { touching = false; if (pull != 0) back(); }
+      return super.dispatchTouchEvent(e);
+    }
+    protected void onScrollChanged(int x, int y, int ox, int oy) {
+      super.onScrollChanged(x, y, ox, oy);
+      int speed = y - oy;
+      if (touching || Math.abs(speed) < dp(4) || (speed > 0 ? canScrollVertically(1) : canScrollVertically(-1))) return;
+      getChildAt(0).animate().translationY(Math.max(-dp(28), Math.min(dp(28), -speed))).setDuration(90).setInterpolator(new android.view.animation.DecelerateInterpolator()).withEndAction(this::back);
     }
   }
 
@@ -113,7 +152,7 @@ public class MainActivity extends Activity {
     LinearLayout r = row(null, "Reemplazar panel del sistema", "(experimental: puede abrirse con las emergentes)");
     r.addView(toggle("replace2", false));
     TextView test = text("Probar panel", 15, TITLE); test.setGravity(17); test.setBackground(bg(SOFT, 28));
-    test.setOnClickListener(v -> { if (ShadeService.me != null) ShadeService.me.show(); }); card.addView(test, lp(-1, dp(54), 0, 10));
+    test.setOnClickListener(v -> { if (ShadeService.me != null) ShadeService.me.show(); }); press(test); card.addView(test, lp(-1, dp(54), 0, 10));
     section("Personalización");
     LinearLayout th = row(I_SUN, "Tema de la app", null);
     th.setOrientation(1); th.setGravity(3);
@@ -144,7 +183,7 @@ public class MainActivity extends Activity {
     card.addView(r, lp(-1, -2, 0, 3)); return r;
   }
   void nav(String data, String title, View.OnClickListener c) {
-    LinearLayout r = row(data, title, null); r.addView(text("›", 24, SUB)); r.setOnClickListener(c);
+    LinearLayout r = row(data, title, null); r.addView(text("›", 24, SUB)); r.setOnClickListener(c); press(r);
   }
   void link(String data, String title, String action) { nav(data, title, v -> startActivity(new Intent(action))); }
   Switch toggle(String key, boolean def) {
@@ -164,12 +203,12 @@ public class MainActivity extends Activity {
         GradientDrawable g = bg(ACC, 0); float a = i == 0 ? dp(40) : 0, z = i == names.length - 1 ? dp(40) : 0;
         g.setCornerRadii(new float[]{a, a, z, z, z, z, a, a}); t.setBackground(g);
       }
-      t.setOnClickListener(v -> pick.accept(n)); box.addView(t, new LinearLayout.LayoutParams(0, -1, 1));
+      t.setOnClickListener(v -> pick.accept(n)); press(t); box.addView(t, new LinearLayout.LayoutParams(0, -1, 1));
     }
     return box;
   }
   TextView restore(View.OnClickListener c) {
-    TextView t = text("↺", 22, INK); t.setGravity(17); GradientDrawable g = bg(0, 40); g.setStroke(dp(1), SUB); t.setBackground(g); t.setOnClickListener(c); return t;
+    TextView t = text("↺", 22, INK); t.setGravity(17); GradientDrawable g = bg(0, 40); g.setStroke(dp(1), SUB); t.setBackground(g); t.setOnClickListener(c); press(t); return t;
   }
 
   // slider nuevo: pista activa redondeada, tirador vertical y pista inactiva suave
@@ -209,7 +248,7 @@ public class MainActivity extends Activity {
     LinearLayout words = new LinearLayout(this); words.setOrientation(1); words.addView(text(title, 17, INK)); words.addView(text("Toca para elegir un color", 13, SUB));
     r.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
     View dot = new View(this); GradientDrawable g = bg(now, 20); g.setStroke(dp(1), SUB); dot.setBackground(g); r.addView(dot, dp(36), dp(36));
-    r.setOnClickListener(v -> pick(key, now)); card.addView(r);
+    r.setOnClickListener(v -> pick(key, now)); press(r); card.addView(r);
   }
   void pick(String key, int start) {
     float[] hsv = new float[3]; Color.colorToHSV(start, hsv);
@@ -251,7 +290,7 @@ public class MainActivity extends Activity {
     circle.addView(picture, new FrameLayout.LayoutParams(dp(22), dp(22), 17)); r.addView(circle, dp(40), dp(40));
     TextView name = text(s[1], 16, INK); LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1); p.leftMargin = dp(16); r.addView(name, p);
     TextView undo = restore(v -> { deleteFile("ic_" + s[0]); apply(); show(screen); }); undo.setAlpha(file.exists() ? 1 : .4f);
-    r.addView(undo, dp(40), dp(40));
+    r.addView(undo, dp(40), dp(40)); press(r);
     r.setOnClickListener(v -> {
       picking = s[0];
       try { startActivityForResult(new Intent(Intent.ACTION_PICK, android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI), 1); }
