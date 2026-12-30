@@ -82,6 +82,7 @@ public class MainActivity extends Activity {
         color("Fondo del panel", "bg", 0); color("Fondo de los sliders", "sld", 1); color("Relleno / acento", "acc", 2); color("Iconos", "ink", 3); color("Fondo de toggle", "tog", 4);
         section("Forma y efectos");
         slider("Opacidad del panel (%)", "alpha", 96, 30, 100); slider("Radio de las esquinas (dp)", "radius", 28, 8, 40);
+        LinearLayout br = row(null, "Desenfoque de fondo", "Android 11 o superior"); br.addView(toggle("blur", true));
         break;
       case "Tamaños":
         section("Tamaños");
@@ -91,11 +92,11 @@ public class MainActivity extends Activity {
       case "Iconos": icons(); break;
       case "Animaciones":
         section("Animación de apertura");
-        card.addView(segment("anim", 0, v -> { put("anim", v); show(screen); }, "Estándar", "Deslizar desde el borde", "De píldora a tamaño"), lp(-1, dp(62), 0, 12));
+        card.addView(segment("anim", 0, v -> { put("anim", v); show(screen); }, "Estándar", "Deslizar desde el borde", "De píldora a tamaño", "Experimental"), lp(-1, dp(62), 0, 12));
         slider("Velocidad (%)", "speed", 100, 50, 200);
         break;
       default:
-        section("QuickShade"); card.addView(text("Versión 2.2\nPanel de ajustes rápidos", 14, INK), lp(-1, -2, 0, 8));
+        section("QuickShade"); card.addView(text("Versión 2.3\nPanel de ajustes rápidos", 14, INK), lp(-1, -2, 0, 8));
     }
   }
 
@@ -151,7 +152,7 @@ public class MainActivity extends Activity {
     int[][] states = {{android.R.attr.state_checked}, {}};
     s.setTrackTintList(new android.content.res.ColorStateList(states, new int[]{ACC, SUB}));
     s.setThumbTintList(new android.content.res.ColorStateList(states, new int[]{ON_ACC, ROW}));
-    s.setOnCheckedChangeListener((v, on) -> { sp().edit().putBoolean(key, on).apply(); if (key.equals("tint")) apply(); });
+    s.setOnCheckedChangeListener((v, on) -> { sp().edit().putBoolean(key, on).apply(); if (key.equals("tint") || key.equals("blur")) apply(); });
     return s;
   }
   LinearLayout segment(String key, int def, IntConsumer pick, String... names) {
