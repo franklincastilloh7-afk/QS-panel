@@ -97,6 +97,7 @@ public class ShadeService extends AccessibilityService {
     W = getResources().getDisplayMetrics().widthPixels; H = getResources().getDisplayMetrics().heightPixels;
     wm = (WindowManager) getSystemService(WINDOW_SERVICE);
     theme();
+    oneColors();
     build();
     lp = new WindowManager.LayoutParams(-1, -1, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT);
@@ -127,7 +128,12 @@ public class ShadeService extends AccessibilityService {
     TXT = m == 1 || (m == 2 && Color.luminance(BG | 0xFF000000) < .35f) ? 0xFFE6F2F0 : 0xFF17302E;
     BG = (BG & 0xFFFFFF) | (Color.alpha(BG) * sp().getInt("alpha", 96) / 100 * (sp().getBoolean("blur", true) && android.os.Build.VERSION.SDK_INT >= 30 ? 78 : 100) / 100 << 24);
   }
-  void rebuild() { if (anim != null) anim.cancel(); wm.removeViewImmediate(root); wm.removeViewImmediate(strip); tiles.clear(); editor = null; p = 0; dragging = false; pg = cur = 0; start(); }
+  void oneColors() {
+    if (sp().getInt("style", 0) != 1) return;
+    boolean glass = sp().getBoolean("blur", true) && android.os.Build.VERSION.SDK_INT >= 30;
+    BG = glass ? 0x80205068 : 0xF2205068; ON = -1; OFF = 0x40FFFFFF; SLD = OFF; INK = -1; TXT = -1;
+  }
+  void rebuild() { if (anim != null) anim.cancel(); wm.removeViewImmediate(root); wm.removeViewImmediate(strip); tiles.clear(); one = null; editor = null; p = 0; dragging = false; pg = cur = 0; start(); }
   void close() { if (editor != null) rebuild(); else if (p > 0) go(0); }
   List<String> order() {
     return new ArrayList<>(Arrays.asList(sp().getString("order", "wifi,bt,torch,data,plane,rotate,spot,loc,cast,wallet,dnd,batt,alarm,dark").split(",")));
@@ -180,6 +186,32 @@ public class ShadeService extends AccessibilityService {
     l.leftMargin = dp(x); l.topMargin = dp(y); if (w < 0) l.rightMargin = dp(x); page.addView(v, l);
   }
 
+  OneUi one; int forced;
+  void makeNotes() {
+    notes = new LinearLayout(this); notes.setOrientation(1);
+    noteScroll = new ScrollView(this) {
+      public boolean onInterceptTouchEvent(MotionEvent e) {
+        if (e.getAction() == 0 && (canScrollVertically(1) || canScrollVertically(-1))) getParent().requestDisallowInterceptTouchEvent(true);
+        return super.onInterceptTouchEvent(e);
+      }
+    };
+    noteScroll.addView(notes); noteScroll.setVerticalScrollBarEnabled(false);
+    noteScroll.setOnScrollChangeListener((v, x, y, ox, oy) -> updateShelf());
+    notes.addOnLayoutChangeListener((v, a1, a2, a3, a4, a5, a6, a7, a8) -> v.post(this::updateShelf));
+    // iconos pendientes y "Borrar todo", justo debajo de la última tarjeta visible
+    shelf = new LinearLayout(this); shelf.setOrientation(1); shelf.setGravity(Gravity.CENTER_HORIZONTAL);
+    icons = new LinearLayout(this); icons.setGravity(Gravity.CENTER); icons.setLayoutTransition(new android.animation.LayoutTransition());
+    shelf.addView(icons, -1, dp(34));
+    clearAll = option("Borrar todo", v -> {
+      for (int i = 0; i < notes.getChildCount(); i++) notes.getChildAt(i).animate().alpha(0).translationX(W / 3f).setStartDelay(i * 25L).setDuration(240);
+      icons.animate().alpha(0).setDuration(240);
+      v.postDelayed(() -> { icons.setAlpha(1); if (Notifs.me != null) Notifs.me.cancelAllNotifications(); if (p > 0) refresh(); }, 240 + notes.getChildCount() * 25L);
+    }); shelf.addView(clearAll, -2, -2);
+    noteScroll.setBackground(bg(0, 24)); noteScroll.setClipToOutline(true);
+    FrameLayout.LayoutParams inset = new FrameLayout.LayoutParams(-1, -1); inset.setMargins(dp(12), dp(8), dp(12), dp(8));
+    noteBox = new FrameLayout(this); noteBox.addView(noteScroll, inset); noteBox.addView(shelf, -1, -2);
+    noteBox.setBackground(bg(OFF & 0x77FFFFFF, 24));
+  }
   void build() {
     root = new FrameLayout(this) {
       public boolean onInterceptTouchEvent(MotionEvent e) {
@@ -203,6 +235,7 @@ public class ShadeService extends AccessibilityService {
     page.setBackgroundColor(BG);
     blur = new ImageView(this); blur.setScaleType(ImageView.ScaleType.FIT_START); root.addView(blur, -1, -1);
     root.addView(page, -1, -1);
+    if (sp().getInt("style", 0) == 1) { makeNotes(); one = new OneUi(this); return; }
     float cell = (W / d - 32 - 27) / 4f;
 
     clock = text("", 42); put(clock, 16, 6, -1, -1);
@@ -249,23 +282,7 @@ public class ShadeService extends AccessibilityService {
       }
     };
     put(dots, 0, 560, -1, 16);
-    notes = new LinearLayout(this); notes.setOrientation(1);
-    noteScroll = new ScrollView(this) {
-      public boolean onInterceptTouchEvent(MotionEvent e) {
-        if (e.getAction() == 0 && (canScrollVertically(1) || canScrollVertically(-1))) getParent().requestDisallowInterceptTouchEvent(true);
-        return super.onInterceptTouchEvent(e);
-      }
-    };
-    noteScroll.addView(notes); noteScroll.setVerticalScrollBarEnabled(false);
-    noteScroll.setOnScrollChangeListener((v, x, y, ox, oy) -> updateShelf());
-    notes.addOnLayoutChangeListener((v, a1, a2, a3, a4, a5, a6, a7, a8) -> v.post(this::updateShelf));
-    // iconos pendientes y "Borrar todo", justo debajo de la última tarjeta visible
-    shelf = new LinearLayout(this); shelf.setOrientation(1); shelf.setGravity(Gravity.CENTER_HORIZONTAL);
-    icons = new LinearLayout(this); icons.setGravity(Gravity.CENTER); icons.setLayoutTransition(new android.animation.LayoutTransition());
-    shelf.addView(icons, -1, dp(34));
-    clearAll = option("Borrar todo", v -> { if (Notifs.me != null) Notifs.me.cancelAllNotifications(); }); shelf.addView(clearAll, -2, -2);
-    noteBox = new FrameLayout(this); noteBox.addView(noteScroll, -1, -1); noteBox.addView(shelf, -1, -2);
-    noteBox.setBackground(bg(OFF & 0x77FFFFFF, 24));
+    makeNotes();
     put(noteBox, 0, 0, -1, H / d - (32 + 2 * (cell * .95f + 8) + 8) - 16);
     LinearLayout bt = new LinearLayout(this); bt.setGravity(Gravity.CENTER_VERTICAL);
     toast = text("", 13); toast.setPadding(dp(16), 0, 0, 0); toast.setGravity(16); toast.setBackground(bg(OFF, 20)); toast.setAlpha(0);
@@ -334,6 +351,7 @@ public class ShadeService extends AccessibilityService {
 
   // p: 0 cerrado, 1 ajustes rápidos, 2 expandido
   void set(float value) {
+    if (one != null) { one.set(value); return; }
     if (value == 0) { pg = 0; cur = 0; allNotes = false; }
     p = value; float a = Math.min(1, p), e = Math.max(0, p - 1), k = sp().getInt("scale", 100) / 100f;
     int kind = sp().getInt("anim", 0);
@@ -363,15 +381,19 @@ public class ShadeService extends AccessibilityService {
     }
     dots.setAlpha(e); dots.invalidate();
     boolean curtain = kind == 3 && e == 0;
-    noteBox.setTranslationY(dp(curtain ? edge : top + 2 * pitch + 8 + 110 * (1 - late)) + e * H); noteBox.setAlpha(curtain ? 1 : late);
+    float intro = curtain ? Math.min(1, a / .3f) : 1; intro = intro * intro * (3 - 2 * intro);
+    for (View v : new View[]{clock, small, big, signal}) v.setAlpha(intro);
+    for (Tile t : tiles) if (t.row < 2) t.setAlpha(intro);
+    noteBox.setTranslationY(dp(curtain ? edge : top + 2 * pitch + 8 + 110 * (1 - late)) + e * H); noteBox.setAlpha(curtain ? intro : late);
     noteBox.getBackground().setAlpha(curtain ? (int) (255 * (.6f + .4f * a)) : 255); notes.setAlpha(curtain ? .6f + .4f * a : 1);
     root.setVisibility(p == 0 && !dragging ? View.GONE : View.VISIBLE);
   }
 
   void refresh() {
     Calendar c = Calendar.getInstance();
-    clock.setText(android.text.format.DateFormat.format("H:mm", c));
-    small.setText(android.text.format.DateFormat.format("EEE, d MMM", c)); big.invalidate(); signal.invalidate();
+    if (one != null) one.refresh();
+    else { clock.setText(android.text.format.DateFormat.format("H:mm", c));
+    small.setText(android.text.format.DateFormat.format("EEE, d MMM", c)); big.invalidate(); signal.invalidate(); }
     for (Tile t : tiles) t.paint(false);
     notes.removeAllViews();
     Map<String, Integer> before = new HashMap<>();
@@ -379,20 +401,35 @@ public class ShadeService extends AccessibilityService {
     notes.removeAllViews(); icons.removeAllViews();
     StatusBarNotification[] list = null;
     try { if (Notifs.me != null) list = Notifs.me.getActiveNotifications(); } catch (Exception ignored) {}
-    if (list != null) for (StatusBarNotification n : list) try {
-      CharSequence title = n.getNotification().extras.getCharSequence(Notification.EXTRA_TITLE);
-      if (n.getPackageName().equals(getPackageName()) || (n.getNotification().flags & Notification.FLAG_GROUP_SUMMARY) != 0) continue;
-      if (title == null) title = n.getPackageName();
-      addNote(n, title, n.getNotification().extras.getCharSequence(Notification.EXTRA_TEXT));
-      View card = notes.getChildAt(notes.getChildCount() - 2);
-      ImageView ic = new ImageView(this); ic.setPadding(dp(6), dp(6), dp(6), dp(6)); ic.setColorFilter(TXT);
-      try { ic.setImageDrawable(n.getNotification().getSmallIcon().loadDrawable(this)); } catch (Exception ignored) {}
-      ic.setVisibility(View.GONE); icons.addView(ic, dp(34), dp(34));
-      card.setTag(new Object[]{n.getKey(), ic});
-      // las tarjetas que ya estaban se deslizan hasta su nuevo sitio
-      Integer old = before.get(n.getKey());
-      if (old != null) card.post(() -> { card.setTranslationY(old - card.getTop()); card.animate().translationY(0).setDuration(280); });
-    } catch (Exception x) { android.util.Log.e("QuickShade", "aviso", x); }
+    List<List<StatusBarNotification>> groups = new ArrayList<>();
+    if (list != null) {
+      Arrays.sort(list, (x, y) -> Long.compare(y.getPostTime(), x.getPostTime()));
+      for (StatusBarNotification n : list) {
+        if (n.getPackageName().equals(getPackageName()) || (n.getNotification().flags & Notification.FLAG_GROUP_SUMMARY) != 0) continue;
+        List<StatusBarNotification> last = groups.isEmpty() ? null : groups.get(groups.size() - 1);
+        if (last != null && media(n) == null && media(last.get(0)) == null && last.get(0).getPackageName().equals(n.getPackageName())) last.add(n);
+        else { List<StatusBarNotification> g = new ArrayList<>(); g.add(n); groups.add(g); }
+      }
+    }
+    for (List<StatusBarNotification> g : groups) {
+      String gk = "g:" + g.get(0).getPackageName(); boolean all = opened.contains(gk);
+      for (int i = 0; i < (all ? g.size() : 1); i++) try {
+        StatusBarNotification n = g.get(i);
+        CharSequence title = n.getNotification().extras.getCharSequence(Notification.EXTRA_TITLE);
+        if (title == null) title = n.getPackageName();
+        List<String> keys = new ArrayList<>();
+        if (all) keys.add(n.getKey()); else for (StatusBarNotification m : g) if (m.isClearable()) keys.add(m.getKey());
+        String chip = i > 0 || g.size() == 1 ? null : all ? "Mostrar menos" : "+" + (g.size() - 1) + " más";
+        addNote(n, title, n.getNotification().extras.getCharSequence(Notification.EXTRA_TEXT), keys, chip, gk);
+        View card = notes.getChildAt(notes.getChildCount() - 2);
+        ImageView ic = new ImageView(this); ic.setPadding(dp(6), dp(6), dp(6), dp(6)); ic.setColorFilter(TXT);
+        try { ic.setImageDrawable(n.getNotification().getSmallIcon().loadDrawable(this)); } catch (Exception ignored) {}
+        ic.setVisibility(View.GONE); icons.addView(ic, dp(34), dp(34));
+        card.setTag(new Object[]{n.getKey(), ic});
+        Integer old = before.get(n.getKey());
+        if (old != null) card.post(() -> { card.setTranslationY(old - card.getTop()); card.animate().translationY(0).setDuration(280); });
+      } catch (Exception x) { android.util.Log.e("QuickShade", "aviso", x); }
+    }
     boolean none = notes.getChildCount() == 0;
     shelf.setVisibility(none ? View.GONE : View.VISIBLE);
     notes.setGravity(Gravity.CENTER_HORIZONTAL); notes.setPadding(0, dp(6), 0, dp(70));
@@ -424,7 +461,7 @@ public class ShadeService extends AccessibilityService {
       int want = f < .5f ? View.VISIBLE : View.GONE;
       if (ic.getVisibility() != want) ic.setVisibility(want);
     }
-    shelf.setTranslationY((cards.size() > 4 ? Math.min(limit, last) : last) - y + dp(4));
+    shelf.setTranslationY(dp(8) + (cards.size() > 4 ? Math.min(limit, last) : last) - y + dp(4));
   }
 
   class Arrow extends View {
@@ -438,7 +475,15 @@ public class ShadeService extends AccessibilityService {
   static int mix(int a, int b, float f) {
     return Color.rgb((int) (Color.red(a) + (Color.red(b) - Color.red(a)) * f), (int) (Color.green(a) + (Color.green(b) - Color.green(a)) * f), (int) (Color.blue(a) + (Color.blue(b) - Color.blue(a)) * f));
   }
-  void addNote(StatusBarNotification n, CharSequence title, CharSequence body) {
+  android.media.session.MediaSession.Token media(StatusBarNotification n) {
+    return n.getNotification().extras.getParcelable(Notification.EXTRA_MEDIA_SESSION);
+  }
+  // desvanece las tarjetas y después las descarta
+  void dismiss(View card, List<String> keys, float direction) {
+    card.animate().alpha(0).translationX(direction * card.getWidth()).setDuration(240)
+        .withEndAction(() -> { if (Notifs.me != null) for (String k : keys) Notifs.me.cancelNotification(k); });
+  }
+  void addNote(StatusBarNotification n, CharSequence title, CharSequence body, List<String> keys, String chip, String gk) {
     boolean darkPanel = TXT != 0xFF17302E;
     int face = darkPanel ? mix(ON, -1, .7f) : mix(ON, 0xFF000000, .68f), ink = darkPanel ? 0xFF1C1A1E : 0xFFF4F1F6;
     CharSequence big = n.getNotification().extras.getCharSequence(Notification.EXTRA_BIG_TEXT);
@@ -456,7 +501,43 @@ public class ShadeService extends AccessibilityService {
     String key = n.getKey(); boolean open = opened.contains(key);
     boolean longText = body != null && (body.length() > 70 || body.toString().contains("\n")) || title.length() > 34;
     from.setMaxLines(1); head.setMaxLines(open ? 4 : 1); msg.setMaxLines(open ? 30 : 2);
+    Object picture = n.getNotification().extras.get(Notification.EXTRA_PICTURE);
+    if (picture instanceof Bitmap) {
+      ImageView shot = new ImageView(this); shot.setImageBitmap((Bitmap) picture); shot.setScaleType(ImageView.ScaleType.CENTER_CROP);
+      shot.setBackground(bg(0, 16)); shot.setClipToOutline(true);
+      LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, dp(130)); sl.topMargin = dp(8); words.addView(shot, sl);
+    }
+    android.media.session.MediaSession.Token token = media(n);
+    if (token != null) {
+      android.media.session.MediaController mc = new android.media.session.MediaController(this, token);
+      android.media.session.PlaybackState state = mc.getPlaybackState();
+      boolean playing = state != null && state.getState() == android.media.session.PlaybackState.STATE_PLAYING;
+      LinearLayout controls = new LinearLayout(this); controls.setGravity(Gravity.CENTER);
+      String[] paths = {"M6 6h2v12H6zM20 6v12l-10-6z", playing ? "M7 5h4v14H7zM13 5h4v14h-4z" : "M8 5l11 7-11 7z", "M16 6h2v12h-2zM4 6l10 6-10 6z"};
+      for (int i = 0; i < 3; i++) {
+        int which = i; FrameLayout button = new FrameLayout(this);
+        button.addView(iconView(new String[]{"media" + i, "", paths[i]}, ink), new FrameLayout.LayoutParams(dp(22), dp(22), 17));
+        button.setOnClickListener(v -> {
+          if (which == 0) mc.getTransportControls().skipToPrevious();
+          else if (which == 2) mc.getTransportControls().skipToNext();
+          else if (playing) mc.getTransportControls().pause(); else mc.getTransportControls().play();
+          v.postDelayed(() -> { if (p > 0) refresh(); }, 400);
+        });
+        controls.addView(button, dp(56), dp(40));
+      }
+      words.addView(controls, -1, -2);
+    }
+    if (chip != null) {
+      TextView more = text(chip, 12); more.setTextColor(ink); more.setTypeface(null, Typeface.BOLD); more.setPadding(0, dp(6), dp(12), dp(2));
+      more.setOnClickListener(v -> { if (!opened.remove(gk)) opened.add(gk); refresh(); });
+      words.addView(more, -2, -2);
+    }
     t.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+    android.graphics.drawable.Icon large = n.getNotification().getLargeIcon();
+    if (large != null && !(picture instanceof Bitmap)) {
+      ImageView thumb = new ImageView(this); thumb.setImageIcon(large); thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+      thumb.setBackground(bg(0, 12)); thumb.setClipToOutline(true); t.addView(thumb, dp(48), dp(48));
+    }
     if (longText) {
       Arrow arrow = new Arrow(ink, open ? -1 : 1);
       arrow.setBackground(bg(ink & 0x22FFFFFF, 12));
@@ -479,7 +560,7 @@ public class ShadeService extends AccessibilityService {
     opts.addView(option("Ajustes de la app", v -> {
       go(0); startActivity(new Intent("android.settings.APP_NOTIFICATION_SETTINGS").putExtra("android.provider.extra.APP_PACKAGE", n.getPackageName()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }));
-    opts.addView(option("Descartar", v -> { if (Notifs.me != null) Notifs.me.cancelNotification(n.getKey()); }));
+    opts.addView(option("Descartar", v -> dismiss(t, keys, 1)));
     t.setOnLongClickListener(v -> { opts.setVisibility(opts.getVisibility() == View.GONE ? View.VISIBLE : View.GONE); return true; });
     final float[] start = new float[2]; final boolean[] swipe = {false};
     t.setOnTouchListener((v, e) -> {
@@ -490,11 +571,11 @@ public class ShadeService extends AccessibilityService {
       }
       if (!swipe[0]) return false;
       v.setTranslationX(dx); v.setAlpha(1 - Math.min(1, Math.abs(dx) / v.getWidth()));
-      if (e.getAction() == 1 && Math.abs(dx) > v.getWidth() / 3 && n.isClearable() && Notifs.me != null) Notifs.me.cancelNotification(n.getKey());
+      if (e.getAction() == 1 && Math.abs(dx) > v.getWidth() / 3 && n.isClearable()) dismiss(v, keys, Math.signum(dx));
       else if (e.getAction() == 1 || e.getAction() == 3) v.animate().translationX(0).alpha(1);
       return true;
     });
-    LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-1, -2); l.setMargins(dp(12), dp(3), dp(12), dp(3)); notes.addView(t, l); notes.addView(opts);
+    LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-1, -2); l.setMargins(0, dp(3), 0, dp(3)); notes.addView(t, l); notes.addView(opts);
   }
   TextView option(String s, View.OnClickListener c) {
     TextView t = text(s, 13); t.setPadding(dp(14), dp(8), dp(14), dp(8)); t.setBackground(bg(OFF, 16)); t.setOnClickListener(c); return t;
@@ -718,7 +799,7 @@ public class ShadeService extends AccessibilityService {
     View icon; final TextView label; final GradientDrawable back = bg(OFF, 40), chip = bg(OFF, 18);
     Tile(String[] s) {
       super(ShadeService.this);
-      id = s[0]; title = s[1]; span = span(id); action = s[6];
+      id = s[0]; title = s[1]; span = forced > 0 ? forced : span(id); action = s[6];
       setBackground(back); setGravity(span == 2 ? Gravity.CENTER_VERTICAL : Gravity.CENTER);
       icon = iconView(s, INK);
       FrameLayout holder = new FrameLayout(ShadeService.this);
@@ -758,6 +839,10 @@ public class ShadeService extends AccessibilityService {
         box.removeView(icon); icon = iconView(look, INK); box.addView(icon, size);
       } else if (animate && was != null && was == on) return;
       was = on;
+      if (one != null) {
+        back.setColor(span == 1 && on ? -1 : 0x40FFFFFF); back.setCornerRadius(dp(40)); chip.setCornerRadius(dp(40));
+        chip.setColor(on ? -1 : 0x40FFFFFF); icon.setTag(on ? 0xFF1B6FB0 : -1); icon.invalidate(); return;
+      }
       int fill = on ? ON : OFF;
       // Los botones activos pasan de círculo a cuadrado redondeado
       if (span == 1) {

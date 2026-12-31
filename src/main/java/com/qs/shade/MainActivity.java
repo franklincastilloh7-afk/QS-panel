@@ -101,7 +101,7 @@ public class MainActivity extends Activity {
         slider("Velocidad (%)", "speed", 100, 50, 200);
         break;
       default:
-        section("QuickShade"); card.addView(text("Versión 2.3.1\nPanel de ajustes rápidos", 14, INK), lp(-1, -2, 0, 8));
+        section("QuickShade"); card.addView(text("Versión 3.0\nPanel de ajustes rápidos", 14, INK), lp(-1, -2, 0, 8));
     }
   }
 
@@ -154,6 +154,8 @@ public class MainActivity extends Activity {
     TextView test = text("Probar panel", 15, TITLE); test.setGravity(17); test.setBackground(bg(SOFT, 28));
     test.setOnClickListener(v -> { if (ShadeService.me != null) ShadeService.me.show(); }); press(test); card.addView(test, lp(-1, dp(54), 0, 10));
     section("Personalización");
+    row(I_GRID, "Estilo del panel", "One UI usa sus propios colores");
+    card.addView(segment("style", 0, v -> { put("style", v); show(screen); }, "Estándar", "One UI"), lp(-1, dp(44), 0, 6));
     LinearLayout th = row(I_SUN, "Tema de la app", null);
     th.setOrientation(1); th.setGravity(3);
     th.addView(segment("apptheme", 2, v -> { sp().edit().putInt("apptheme", v).apply(); recreate(); }, "Claro", "Oscuro", "Sistema"), lp(-1, dp(44), 0, 8));
