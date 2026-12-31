@@ -71,7 +71,23 @@ public class MainActivity extends Activity {
     if (!name.isEmpty()) {
       TextView h = text("←   " + name, 28, INK); h.setPadding(0, dp(20), 0, dp(14)); h.setOnClickListener(v -> show("")); l.addView(h);
     }
-    switch (name) {
+    String section = sp().getInt("style", 0) == 1 && (name.equals("Apariencia") || name.equals("Tamaños") || name.equals("Animaciones")) ? "One " + name : name;
+    switch (section) {
+      case "One Apariencia":
+        section("Apariencia de One UI");
+        tint("Color del fondo", "o_bg", 0xFF205068); tint("Icono activo", "o_acc", 0xFF1B6FB0);
+        slider("Opacidad del panel (%)", "o_alpha", 55, 20, 100); slider("Radio del reproductor (dp)", "o_radius", 32, 8, 40);
+        break;
+      case "One Tamaños":
+        section("Tamaños de One UI");
+        slider("Escala del desplegado (%)", "o_scale", 100, 80, 100); slider("Ancho del brillo plegado (%)", "o_len1", 100, 60, 100);
+        slider("Grosor del brillo plegado (dp)", "o_thick1", 46, 32, 64); slider("Tamaño de los iconos (dp)", "o_size", 24, 18, 34);
+        break;
+      case "One Animaciones":
+        section("Animación del desplegado");
+        card.addView(segment("o_anim", 0, v -> { put("o_anim", v); show(screen); }, "Cascada", "Zoom", "Lateral"), lp(-1, dp(46), 0, 12));
+        slider("Velocidad (%)", "o_speed", 100, 50, 200);
+        break;
       case "": home(); break;
       case "Apariencia":
         section("Tema");
@@ -101,7 +117,7 @@ public class MainActivity extends Activity {
         slider("Velocidad (%)", "speed", 100, 50, 200);
         break;
       default:
-        section("QuickShade"); card.addView(text("Versión 3.0\nPanel de ajustes rápidos", 14, INK), lp(-1, -2, 0, 8));
+        section("QuickShade"); card.addView(text("Versión 3.1\nPanel de ajustes rápidos", 14, INK), lp(-1, -2, 0, 8));
     }
   }
 
@@ -275,6 +291,10 @@ public class MainActivity extends Activity {
     }).show();
   }
 
+  void tint(String title, String key, int def) {
+    TextView t = text("●  " + title, 17, INK); t.setPadding(dp(6), dp(14), 0, 0); t.setOnClickListener(v -> pick(key, sp().getInt(key, def))); card.addView(t);
+  }
+  String pre() { return sp().getInt("style", 0) == 1 ? "ic1_" : "ic_"; }
   void icons() {
     TextView hint = text("Toca para cambiar, ↺ para restablecer", 16, ACC); hint.setPadding(dp(16), 0, 0, dp(12)); l.addView(hint);
     card = l;
@@ -285,13 +305,13 @@ public class MainActivity extends Activity {
   void picker(String[] s) {
     LinearLayout r = row(null, "", null); r.removeAllViews();
     FrameLayout circle = new FrameLayout(this); circle.setBackground(bg(ACC, 24));
-    java.io.File file = getFileStreamPath("ic_" + s[0]);
+    java.io.File file = getFileStreamPath(pre() + s[0]);
     View picture;
     if (file.exists()) { ImageView im = new ImageView(this); im.setImageBitmap(BitmapFactory.decodeFile(file.getPath())); picture = im; }
     else picture = icon(s[2], ON_ACC);
     circle.addView(picture, new FrameLayout.LayoutParams(dp(22), dp(22), 17)); r.addView(circle, dp(40), dp(40));
     TextView name = text(s[1], 16, INK); LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1); p.leftMargin = dp(16); r.addView(name, p);
-    TextView undo = restore(v -> { deleteFile("ic_" + s[0]); apply(); show(screen); }); undo.setAlpha(file.exists() ? 1 : .4f);
+    TextView undo = restore(v -> { deleteFile(pre() + s[0]); apply(); show(screen); }); undo.setAlpha(file.exists() ? 1 : .4f);
     r.addView(undo, dp(40), dp(40)); press(r);
     r.setOnClickListener(v -> {
       picking = s[0];
@@ -307,7 +327,7 @@ public class MainActivity extends Activity {
     try {
       BitmapFactory.Options o = new BitmapFactory.Options(); o.inJustDecodeBounds = true; decode(data.getData(), o);
       o.inSampleSize = Math.max(1, Math.max(o.outWidth, o.outHeight) / 192); o.inJustDecodeBounds = false;
-      try (java.io.OutputStream out = openFileOutput("ic_" + picking, 0)) { decode(data.getData(), o).compress(Bitmap.CompressFormat.PNG, 100, out); }
+      try (java.io.OutputStream out = openFileOutput(pre() + picking, 0)) { decode(data.getData(), o).compress(Bitmap.CompressFormat.PNG, 100, out); }
     } catch (Exception e) { Toast.makeText(this, "No pude leer la imagen", 1).show(); }
     apply(); show(screen);
   }
