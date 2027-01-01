@@ -65,28 +65,41 @@ public class MainActivity extends Activity {
     int y = old == null ? restoreY : !changed || name.isEmpty() ? places.getOrDefault(name, 0) : 0;
     screen = name; status = null;
     l = new LinearLayout(this); l.setOrientation(1); l.setPadding(dp(16), dp(16), dp(16), dp(32));
-    ScrollView sv = new Bounce(); sv.setBackgroundColor(BG); sv.addView(l); setContentView(sv); sv.post(() -> sv.scrollTo(0, y));
+    ScrollView sv = new Bounce(); sv.setBackgroundColor(BG); sv.addView(l); setContentView(sv); sv.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+      public boolean onPreDraw() { sv.getViewTreeObserver().removeOnPreDrawListener(this); sv.scrollTo(0, y); return true; }
+    });
     if (changed) { l.setAlpha(0); l.setTranslationX(dp(name.isEmpty() ? -22 : 22)); l.animate().alpha(1).translationX(0).setDuration(220); }
     l.addView(text("QuickShade", 20, INK));
     if (!name.isEmpty()) {
       TextView h = text("←   " + name, 28, INK); h.setPadding(0, dp(20), 0, dp(14)); h.setOnClickListener(v -> show("")); l.addView(h);
     }
-    String section = sp().getInt("style", 0) == 1 && (name.equals("Apariencia") || name.equals("Tamaños") || name.equals("Animaciones")) ? "One " + name : name;
+    String section = sp().getInt("style", 0) >= 1 && (name.equals("Apariencia") || name.equals("Tamaños") || name.equals("Animaciones")) ? "One " + name : name;
     switch (section) {
       case "One Apariencia":
         section("Apariencia de One UI");
-        tint("Color del fondo", "o_bg", 0xFF205068); tint("Icono activo", "o_acc", 0xFF1B6FB0);
-        slider("Opacidad del panel (%)", "o_alpha", 55, 20, 100); slider("Radio del reproductor (dp)", "o_radius", 32, 8, 40);
+        card.addView(segment((base() + "_mode"), 0, v -> { put((base() + "_mode"), v); show(screen); }, "Claro", "Oscuro"), lp(-1, dp(44), 0, 10));
+        boolean night = sp().getInt((base() + "_mode"), 0) == 1; String mode = night ? base() + "d" : base();
+        tint("Color del fondo", mode + "_bg", night ? 0xFF0E1418 : 0xFF205068); tint("Fondo de los controles", mode + "_tog", night ? 0x2AFFFFFF : 0x40FFFFFF); tint("Icono activo", (base() + "_acc"), 0xFF1B6FB0);
+        slider("Opacidad del panel (%)", (base() + "_alpha"), 55, 20, 100); slider("Radio del reproductor (dp)", (base() + "_radius"), 32, 8, 40);
+        if (sp().getInt("style", 0) == 1) {
+        section("Botones del panel plegado (máximo 6)");
+        java.util.List<String> quick = new java.util.ArrayList<>(java.util.Arrays.asList(sp().getString((base() + "_quick"), "wifi,bt,sound,rotate,plane,torch").split(",")));
+        for (String[] t : ShadeService.T) button((quick.contains(t[0]) ? "✓ " : "") + t[1], v -> {
+          if (!quick.remove(t[0]) && quick.size() < 6) quick.add(t[0]);
+          if (!quick.isEmpty()) sp().edit().putString((base() + "_quick"), android.text.TextUtils.join(",", quick)).apply();
+          apply(); show(screen);
+        });
+        }
         break;
       case "One Tamaños":
         section("Tamaños de One UI");
-        slider("Escala del desplegado (%)", "o_scale", 100, 80, 100); slider("Ancho del brillo plegado (%)", "o_len1", 100, 60, 100);
-        slider("Grosor del brillo plegado (dp)", "o_thick1", 46, 32, 64); slider("Tamaño de los iconos (dp)", "o_size", 24, 18, 34);
+        slider("Escala del desplegado (%)", (base() + "_scale"), 100, 80, 100); slider("Ancho del brillo plegado (%)", (base() + "_len1"), 100, 60, 100);
+        slider("Grosor del brillo plegado (dp)", (base() + "_thick1"), 46, 32, 64); slider("Tamaño de los iconos (dp)", (base() + "_size"), 24, 18, 34);
         break;
       case "One Animaciones":
         section("Animación del desplegado");
-        card.addView(segment("o_anim", 0, v -> { put("o_anim", v); show(screen); }, "Cascada", "Zoom", "Lateral"), lp(-1, dp(46), 0, 12));
-        slider("Velocidad (%)", "o_speed", 100, 50, 200);
+        card.addView(segment((base() + "_anim"), 0, v -> { put((base() + "_anim"), v); show(screen); }, "Cascada", "Zoom", "Lateral"), lp(-1, dp(46), 0, 12));
+        slider("Velocidad (%)", (base() + "_speed"), 100, 50, 200);
         break;
       case "": home(); break;
       case "Apariencia":
@@ -117,7 +130,7 @@ public class MainActivity extends Activity {
         slider("Velocidad (%)", "speed", 100, 50, 200);
         break;
       default:
-        section("QuickShade"); card.addView(text("Versión 3.1\nPanel de ajustes rápidos", 14, INK), lp(-1, -2, 0, 8));
+        section("QuickShade"); card.addView(text("Versión 4.0\nPanel de ajustes rápidos", 14, INK), lp(-1, -2, 0, 8));
     }
   }
 
@@ -155,6 +168,10 @@ public class MainActivity extends Activity {
     }
   }
 
+  void button(String label, View.OnClickListener c) {
+    TextView t = text(label, 15, INK); t.setPadding(dp(16), dp(12), dp(16), dp(12)); t.setBackground(bg(ROW, 12)); t.setOnClickListener(c); press(t); card.addView(t, lp(-1, -2, 0, 3));
+  }
+  String base() { return sp().getInt("style", 0) == 2 ? "i" : "o"; }
   void home() {
     section("Estado y permisos");
     status = text("", 15, INK); status.setPadding(dp(20), dp(10), dp(20), dp(10)); status.setBackground(bg(SOFT, 24));
@@ -171,7 +188,7 @@ public class MainActivity extends Activity {
     test.setOnClickListener(v -> { if (ShadeService.me != null) ShadeService.me.show(); }); press(test); card.addView(test, lp(-1, dp(54), 0, 10));
     section("Personalización");
     row(I_GRID, "Estilo del panel", "One UI usa sus propios colores");
-    card.addView(segment("style", 0, v -> { put("style", v); show(screen); }, "Estándar", "One UI"), lp(-1, dp(44), 0, 6));
+    card.addView(segment("style", 0, v -> { sp().edit().putInt("style", v).apply(); show(screen); l.postDelayed(this::apply, 250); }, "Pixel", "One UI", "iOS"), lp(-1, dp(44), 0, 6));
     LinearLayout th = row(I_SUN, "Tema de la app", null);
     th.setOrientation(1); th.setGravity(3);
     th.addView(segment("apptheme", 2, v -> { sp().edit().putInt("apptheme", v).apply(); recreate(); }, "Claro", "Oscuro", "Sistema"), lp(-1, dp(44), 0, 8));
@@ -294,7 +311,7 @@ public class MainActivity extends Activity {
   void tint(String title, String key, int def) {
     TextView t = text("●  " + title, 17, INK); t.setPadding(dp(6), dp(14), 0, 0); t.setOnClickListener(v -> pick(key, sp().getInt(key, def))); card.addView(t);
   }
-  String pre() { return sp().getInt("style", 0) == 1 ? "ic1_" : "ic_"; }
+  String pre() { return sp().getInt("style", 0) >= 1 ? "ic" + sp().getInt("style", 0) + "_" : "ic_"; }
   void icons() {
     TextView hint = text("Toca para cambiar, ↺ para restablecer", 16, ACC); hint.setPadding(dp(16), 0, 0, dp(12)); l.addView(hint);
     card = l;

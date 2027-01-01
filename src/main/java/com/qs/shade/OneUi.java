@@ -17,32 +17,36 @@ import java.util.List;
 // Estilo One UI: panel sencillo, panel desplegado y reproductor
 class OneUi {
   final ShadeService s; final FrameLayout quick, full; final float wide, fit;
-  final List<TextView> clocks = new ArrayList<>(); final List<View> sliders = new ArrayList<>(), heads = new ArrayList<>(); FrameLayout grid; ScrollView scroll; boolean editing; SeekBar seek; TextView time; final Runnable tick = this::progress;
+  final List<TextView> clocks = new ArrayList<>(); final List<View> sliders = new ArrayList<>(), heads = new ArrayList<>(); FrameLayout grid; ScrollView scroll; boolean editing, ios, notes; FrameLayout big; int count; Wave seek; TextView time; final Runnable tick = this::progress;
   TextView title, artist; ImageView art; FrameLayout play; View playIcon; MediaController player;
 
   static final String BASE = "wifi:1:1,bt:1:1,media:2:3,loc:2:1,cast:2:1,plane:1:1,torch:1:1,vol:1:2,bri:1:2,record:1:1,dnd:1:1,spot:2:1,sound:1:1,dark:1:1,data:2:1,batt:2:1";
-  int n(String key, int def) { return s.sp().getInt("o_" + key, def); }
+  static final String IOS = "plane:1:1,wifi:1:1,media:2:2,data:1:1,bt:1:1,rotate:1:1,cast:1:1,bri:1:2,vol:1:2,dnd:2:1,torch:1:1,alarm:1:1,record:1:1,shot:1:1";
+  int n(String key, int def) { return s.sp().getInt(s.b() + "_" + key, def); }
   OneUi(ShadeService s) {
-    this.s = s; wide = s.W / s.d; fit = n("scale", 100) / 100f;
+    this.s = s; ios = s.sp().getInt("style", 0) == 2; wide = s.W / s.d; fit = n("scale", 100) / 100f;
     quick = new FrameLayout(s); full = new FrameLayout(s);
     s.page.addView(quick, -1, -1); s.page.addView(full, -1, -1); s.pages = 1;
     s.toast = s.text("", 12); s.toast.setVisibility(View.GONE); s.page.addView(s.toast);
     status(); header(quick, false); header(full, true);
     float half = (wide - 44) / 2, right = 28 + half, slot = half / 2;
     // panel sencillo
-    String[] row = {"wifi", "bt", "sound", "rotate", "plane", "torch"};
+    String[] row = s.sp().getString((s.b() + "_quick"), "wifi,bt,sound,rotate,plane,torch").split(",");
     float each = (wide - 32) / row.length, size = Math.min(48, each - 6);
     for (int i = 0; i < row.length; i++) tile(quick, row[i], 1, 16 + i * each + (each - size) / 2, 90, size, size);
+    count = s.tiles.size();
     float len = (wide - 24) * n("len1", 100) / 100f;
     pill(quick, false, false, (wide - len) / 2, 154, len, n("thick1", 46));
-    button(quick, "Control de dispositivos", "SETTINGS", 16, 214, half, 40);
-    button(quick, "Salida multimedia", "SOUND_SETTINGS", right, 214, half, 40);
+
     scroll = new ScrollView(s); grid = new FrameLayout(s); scroll.addView(grid); scroll.setVerticalScrollBarEnabled(false);
     place(full, scroll, 0, 104, wide, s.H / s.d - 108);
     full.setPivotX(s.W / 2f); full.setPivotY(0);
     layout();
+    grid.setMinimumHeight(s.H);
+    grid.setOnLongClickListener(v -> { if (!editing) edit(true); return true; });
+    if (ios) quick.removeAllViews();
     s.noteBox.setBackground(null);
-    place(s.page, s.noteBox, 0, 0, wide, s.H / s.d - 282);
+    place(s.page, s.noteBox, 0, 0, wide, s.H / s.d - 230);
     font(s.page);
   }
   // fuente propia del panel, si existe assets/oneui.ttf u oneui.otf
@@ -55,10 +59,10 @@ class OneUi {
     if (v instanceof TextView) ((TextView) v).setTypeface(f);
     if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) apply(((ViewGroup) v).getChildAt(i), f);
   }
-  List<String> items() { return new ArrayList<>(java.util.Arrays.asList(s.sp().getString("o_layout", BASE).split(","))); }
-  void save(List<String> list) { s.sp().edit().putString("o_layout", android.text.TextUtils.join(",", list)).apply(); layout(); font(grid); s.refresh(); }
+  List<String> items() { return new ArrayList<>(java.util.Arrays.asList(s.sp().getString((s.b() + "_layout"), ios ? IOS : BASE).split(","))); }
+  void save(List<String> list) { s.sp().edit().putString((s.b() + "_layout"), android.text.TextUtils.join(",", list)).apply(); layout(); font(grid); s.refresh(); }
   void layout() {
-    grid.removeAllViews(); while (s.tiles.size() > 6) s.tiles.remove(6);
+    grid.removeAllViews(); while (s.tiles.size() > count) s.tiles.remove(count);
     float col = (wide - 24) / 4f; boolean[][] used = new boolean[200][4]; int bottom = 0;
     List<String> list = items();
     for (int i = 0; i < list.size(); i++) {
@@ -140,13 +144,19 @@ class OneUi {
   void button(FrameLayout to, String label, String action, float x, float y, float w, float h) {
     TextView t = s.text(label, 13); t.setGravity(17); t.setBackground(s.bg(0x40FFFFFF, 24)); t.setOnClickListener(v -> {
       if (action == null) v.post(() -> edit(false));
-      else if (action.equals("reset")) { s.sp().edit().remove("o_layout").apply(); v.post(() -> { layout(); font(grid); s.refresh(); }); }
+      else if (action.equals("reset")) { s.sp().edit().remove((s.b() + "_layout")).apply(); v.post(() -> { layout(); font(grid); s.refresh(); }); }
       else s.open(action);
     });
     place(to, t, x, y, w, h);
   }
   void header(FrameLayout to, boolean expanded) {
-    float y = expanded ? 46 : 40;
+    if (ios) {
+      if (!expanded) return;
+      TextView plus = s.text("+", 26); plus.setGravity(17); plus.setOnClickListener(v -> edit(!editing)); place(to, plus, 16, 40, 40, 40);
+      icon(to, 2, wide - 52, 42, v -> { s.go(0); s.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_POWER_DIALOG); });
+      return;
+    }
+    float y = 44;
     TextView c = s.text("", 20); c.setSingleLine(); clocks.add(c); place(to, c, 20, y + 4, wide - 156, -1);
     float x = wide - 46;
     icon(to, 1, x, y, v -> s.open("SETTINGS"));
@@ -182,21 +192,32 @@ class OneUi {
   }
   void pill(FrameLayout to, boolean vertical, boolean volume, float x, float y, float w, float h) {
     View v = new View(s) {
-      final Paint q = new Paint(1);
+      final Paint q = new Paint(1); float held = -1;
       protected void onDraw(Canvas c) {
-        float W = getWidth(), H = getHeight(), r = Math.min(W, H) / 2, f = level(volume);
+        float W = getWidth(), H = getHeight(), r = Math.min(W, H) * (ios ? .34f : .5f), f = held >= 0 ? held : level(volume);
         Path clip = new Path(); clip.addRoundRect(0, 0, W, H, r, r, Path.Direction.CW); c.clipPath(clip);
         c.drawColor(0x40FFFFFF); q.setColor(0xF2FFFFFF);
         if (f > 0) { if (vertical) c.drawRoundRect(0, H * (1 - f), W, Math.max(H, H * (1 - f) + 2 * r), r, r, q); else c.drawRoundRect(Math.min(0, W * f - 2 * r), 0, W * f, H, r, r, q); }
-        q.setColor(0xFF37505C); q.setTextSize(s.dp(20)); q.setTextAlign(Paint.Align.CENTER);
-        c.drawText(volume ? "♪" : "☀", vertical ? W / 2 : s.dp(24), vertical ? H - s.dp(16) : H / 2 + s.dp(7), q);
+        float size = s.dp(18), ix = vertical ? W / 2 - size / 2 : s.dp(14), iy = vertical ? H - size - s.dp(14) : H / 2 - size / 2;
+        c.save(); c.translate(ix, iy); c.scale(size / 24, size / 24);
+        Paint line = new Paint(1); line.setColor(!ios ? 0xFF37505C : volume ? 0xFF0A84FF : 0xFFFFB800); line.setStyle(Paint.Style.STROKE); line.setStrokeWidth(2.2f); line.setStrokeCap(Paint.Cap.ROUND); line.setStrokeJoin(Paint.Join.ROUND);
+        c.drawPath(androidx.core.graphics.PathParser.createPathFromPathData(volume ? "M3 9v6h4l5 5V4L7 9zM16 9c1.500 1.500 1.500 4.500 0 6M19 6c3 3 3 9 0 12"
+            : "M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.500 1.500M17.500 17.500L19 19M5 19l1.500-1.500M17.500 6.500L19 5"), line);
+        c.restore();
       }
       public boolean onTouchEvent(MotionEvent e) {
         getParent().requestDisallowInterceptTouchEvent(true);
         float f = Math.max(0, Math.min(1, vertical ? 1 - e.getY() / getHeight() : e.getX() / getWidth()));
+        held = e.getAction() == 1 || e.getAction() == 3 ? -1 : f;
         if (volume) {
-          AudioManager am = (AudioManager) s.getSystemService(ShadeService.AUDIO_SERVICE);
-          am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(f * am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)), 0);
+          try {
+            MediaController.PlaybackInfo info = player == null ? null : player.getPlaybackInfo();
+            if (info != null && info.getPlaybackType() == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE) player.setVolumeTo(Math.round(f * info.getMaxVolume()), 0);
+            else {
+              AudioManager am = (AudioManager) s.getSystemService(ShadeService.AUDIO_SERVICE);
+              am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(f * am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)), 0);
+            }
+          } catch (Exception ignored) {}
         } else {
           if (e.getAction() == 0 && !s.can()) return false;
           if (Settings.System.canWrite(s)) Settings.System.putInt(s.getContentResolver(), "screen_brightness", Math.max(1, Math.round(f * 255)));
@@ -218,14 +239,8 @@ class OneUi {
     title = s.text("", 14); artist = s.text("", 11); time = s.text("", 10);
     for (TextView t : new TextView[]{title, artist, time}) { t.setSingleLine(); t.setEllipsize(android.text.TextUtils.TruncateAt.END); }
     place(card, title, 14, 14, w - 28, -1); place(card, artist, 14, 36, w - 28, -1);
-    seek = new SeekBar(s); seek.setMax(1000);
-    seek.setProgressTintList(android.content.res.ColorStateList.valueOf(-1)); seek.setThumbTintList(android.content.res.ColorStateList.valueOf(-1));
-    seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-      public void onProgressChanged(SeekBar b, int v, boolean user) {}
-      public void onStartTrackingTouch(SeekBar b) { b.getParent().requestDisallowInterceptTouchEvent(true); }
-      public void onStopTrackingTouch(SeekBar b) { if (player != null) player.getTransportControls().seekTo(duration() * b.getProgress() / 1000); }
-    });
-    place(card, seek, 0, h - 94, w, 24); place(card, time, 16, h - 70, w - 32, -1);
+    seek = new Wave(s, -1);
+    place(card, seek, 0, h - 94, w, 24); if (h < 180) { seek.setScaleY(0); time.setScaleY(0); } place(card, time, 16, h - 70, w - 32, -1);
     float step = Math.min(56, (w - 16) / 3);
     for (int i = 0; i < 3; i++) {
       int which = i; FrameLayout b = new FrameLayout(s); View glyph = glyph(i == 0 ? "M7 6v12M18 6l-8 6 8 6z" : i == 1 ? "M8 5l11 7-11 7z" : "M17 6v12M6 6l8 6-8 6z");
@@ -241,9 +256,33 @@ class OneUi {
       });
       place(card, b, w / 2 + (i - 1.5f) * step, h - 48, step, 40);
     }
-    card.setOnClickListener(v -> { if (player != null && player.getSessionActivity() != null) try { s.go(0); player.getSessionActivity().send(); } catch (Exception ignored) {} });
+    card.setOnClickListener(v -> { if (ios) { expand(); return; } if (player != null && player.getSessionActivity() != null) try { s.go(0); player.getSessionActivity().send(); } catch (Exception ignored) {} });
     place(grid, card, x, y, w, h);
   }
+  void expand() {
+    if (player == null) return;
+    big = new FrameLayout(s); big.setBackgroundColor(0xB0000000); full.addView(big, -1, -1);
+    FrameLayout panel = new FrameLayout(s); panel.setBackground(s.bg(0x40FFFFFF, 40));
+    float w = wide - 48; ImageView cover = new ImageView(s); cover.setImageDrawable(art.getDrawable()); cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
+    cover.setBackground(s.bg(0x30FFFFFF, 24)); cover.setClipToOutline(true); place(panel, cover, 24, 24, w - 48, w - 48);
+    TextView name = s.text(title.getText() + "\n" + artist.getText(), 15); name.setMaxLines(2); place(panel, name, 24, w - 12, w - 48, -1);
+    Wave bar = new Wave(s, -1); bar.live = player; place(panel, bar, 18, w + 40, w - 36, 30);
+    String[] paths = {"M7 6v12M18 6l-8 6 8 6z", "M7 5h3v14H7zM14 5h3v14h-3z", "M17 6v12M6 6l8 6-8 6z"};
+    for (int i = 0; i < 3; i++) {
+      int which = i; FrameLayout b = new FrameLayout(s); b.addView(glyph(paths[i]), new FrameLayout.LayoutParams(s.dp(30), s.dp(30), 17));
+      b.setOnClickListener(v -> { if (which == 0) player.getTransportControls().skipToPrevious(); else if (which == 2) player.getTransportControls().skipToNext(); else if (playing()) player.getTransportControls().pause(); else player.getTransportControls().play(); bar.postInvalidateDelayed(300); });
+      place(panel, b, w / 2 - 108 + i * 72, w + 78, 72, 48);
+    }
+    pill(panel, false, true, 24, w + 136, w - 48, 36);
+    place(big, panel, 24, 60, w, w + 196);
+    big.setOnClickListener(v -> full.removeView(big));
+    panel.setOnClickListener(v -> {});
+    big.setAlpha(0); big.animate().alpha(1).setDuration(220);
+    panel.setScaleX(.45f); panel.setScaleY(.45f); panel.setPivotX(s.dp(w)); panel.setPivotY(0);
+    panel.animate().scaleX(1).scaleY(1).setDuration(380).setInterpolator(new android.view.animation.OvershootInterpolator(1.2f));
+    font(big);
+  }
+  void notesMode(boolean on) { notes = on; if (on) s.refresh(); }
   View glyph(String data) {
     Path path = androidx.core.graphics.PathParser.createPathFromPathData(data);
     return new View(s) {
@@ -264,7 +303,7 @@ class OneUi {
     if (st == null || total <= 0) { time.setText(""); return; }
     long at = st.getPosition() + (playing() ? (long) ((SystemClock.elapsedRealtime() - st.getLastPositionUpdateTime()) * st.getPlaybackSpeed()) : 0);
     at = Math.max(0, Math.min(total, at));
-    if (!seek.isPressed()) seek.setProgress((int) (at * 1000 / total));
+    seek.invalidate();
     time.setText(clock(at) + "  /  " + clock(total));
     if (s.p > 0) grid.postDelayed(tick, 500);
   }
@@ -276,7 +315,7 @@ class OneUi {
     for (View v : sliders) v.invalidate();
     for (View v : heads) v.invalidate();
     if (title == null) return;
-    player = null; title.setText("Sin reproducción"); artist.setText(""); art.setImageDrawable(null);
+    seek.live = null; player = null; title.setText("Sin reproducción"); artist.setText(""); art.setImageDrawable(null);
     try {
       List<MediaController> open = ((MediaSessionManager) s.getSystemService(ShadeService.MEDIA_SESSION_SERVICE)).getActiveSessions(new ComponentName(s, Notifs.class));
       if (!open.isEmpty()) {
@@ -289,10 +328,12 @@ class OneUi {
         }
       }
     } catch (Exception ignored) {}
+    seek.live = player; seek.invalidate();
     if (play != null) { play.removeAllViews(); playIcon = glyph(playing() ? "M8 6h2v12H8zM15 6h2v12h-2z" : "M8 5l11 7-11 7z"); play.addView(playIcon, new FrameLayout.LayoutParams(s.dp(24), s.dp(24), 17)); }
     progress();
   }
   void set(float value) {
+    if (ios) value = Math.min(1, value);
     s.p = value; float a = Math.min(1, value), e = Math.max(0, value - 1);
     if (value == 0) s.allNotes = false;
     s.page.setVisibility(value == 0 ? View.INVISIBLE : View.VISIBLE); s.page.setAlpha(a); s.blur.setAlpha(a);
@@ -310,7 +351,20 @@ class OneUi {
       float scale = kind == 1 ? .6f + .4f * k : kind == 0 ? .9f + .1f * k : 1; v.setScaleX(scale); v.setScaleY(scale);
     }
     for (View v : heads) v.setAlpha(a);
-    s.noteBox.setTranslationY(s.dp(266 + 60 * (1 - a)) + e * s.H); s.noteBox.setAlpha(a);
+    if (ios) {
+      // entrada desde la esquina superior derecha; las notificaciones van en su propia vista
+      if (value == 0 && big != null) full.removeView(big);
+      full.setVisibility(value == 0 || notes ? View.INVISIBLE : View.VISIBLE); full.setAlpha(a); full.setTranslationX(0);
+      for (int i = 0; i < grid.getChildCount(); i++) {
+        View v = grid.getChildAt(i); float k = Math.max(0, Math.min(1, a * 1.5f - i * .025f));
+        v.setAlpha(k); v.setScaleX(.6f + .4f * k); v.setScaleY(.6f + .4f * k);
+        v.setTranslationX((1 - k) * s.dp(60)); v.setTranslationY(-(1 - k) * s.dp(70));
+      }
+      s.noteBox.setVisibility(notes ? View.VISIBLE : View.INVISIBLE);
+      s.noteBox.getLayoutParams().height = s.H - s.dp(70); s.noteBox.setTranslationY(s.dp(48)); s.noteBox.setTranslationX((1 - a) * -s.W); s.noteBox.setAlpha(a);
+      s.noteBox.requestLayout(); s.root.setVisibility(value == 0 && !s.dragging ? View.GONE : View.VISIBLE); return;
+    }
+    s.noteBox.setTranslationY(s.dp(214 + 60 * (1 - a)) + e * s.H); s.noteBox.setAlpha(a);
     s.root.setVisibility(value == 0 && !s.dragging ? View.GONE : View.VISIBLE);
   }
 }
