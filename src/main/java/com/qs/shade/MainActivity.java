@@ -130,7 +130,7 @@ public class MainActivity extends Activity {
         slider("Velocidad (%)", "speed", 100, 50, 200);
         break;
       default:
-        section("QuickShade"); card.addView(text("Versión 4.0\nPanel de ajustes rápidos", 14, INK), lp(-1, -2, 0, 8));
+        section("QuickShade"); card.addView(text("Versión 4.1\nPanel de ajustes rápidos", 14, INK), lp(-1, -2, 0, 8));
     }
   }
 

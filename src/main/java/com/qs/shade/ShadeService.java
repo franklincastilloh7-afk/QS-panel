@@ -179,6 +179,15 @@ public class ShadeService extends AccessibilityService {
       default: return null;
     }
   }
+  // glifos rellenos de iOS
+  static String iosIcon(String id) {
+    switch (id) {
+      case "dnd": return "M13 2a10 10 0 1 0 9 13A9 9 0 0 1 13 2z";
+      case "sound": return "M12 2c-4 0-6 3-6 7v5l-2 3h16l-2-3V9c0-4-2-7-6-7zM9.500 19h5L12 22z";
+      case "rotate": return "M8 11V9a4 4 0 0 1 8 0v2h1v7H7v-7zm2 0h4V9a2 2 0 0 0-4 0zM12 1a11 11 0 0 1 11 11h-2A9 9 0 0 0 12 3zM12 23A11 11 0 0 1 1 12h2a9 9 0 0 0 9 9z";
+      default: return null;
+    }
+  }
   View iconView(String[] s, int color) {
     Path path = PathParser.createPathFromPathData(s[2]); Bitmap raw = BitmapFactory.decodeFile(getFilesDir() + (sp().getInt("style", 0) >= 1 ? "/ic" + sp().getInt("style", 0) + "_" : "/ic_") + s[0]);
     boolean tint = sp().getBoolean("tint", true); Bitmap bm = raw != null && tint ? silhouette(raw) : raw;
@@ -187,7 +196,10 @@ public class ShadeService extends AccessibilityService {
         Paint q = new Paint(3); q.setColor((int) getTag());
         q.setStyle(Paint.Style.FILL_AND_STROKE); q.setStrokeWidth(.7f); q.setStrokeJoin(Paint.Join.ROUND); q.setStrokeCap(Paint.Cap.ROUND);
         q.setColorFilter(bm != null && tint ? new PorterDuffColorFilter((int) getTag(), PorterDuff.Mode.SRC_IN) : null);
-        String line = sp().getInt("style", 0) >= 1 ? oneIcon(s[0]) : null;
+        int look = sp().getInt("style", 0);
+        String solid = look == 2 ? iosIcon(s[0]) : null;
+        String line = look == 1 || (look == 2 && solid == null && !"wifi,plane,torch,alarm,loc".contains(s[0])) ? oneIcon(s[0]) : null;
+        if (bm == null && solid != null) { c.scale(getWidth() / 24f, getHeight() / 24f); c.drawPath(PathParser.createPathFromPathData(solid), q); return; }
         if (bm == null && line != null) {
           q.setStyle(Paint.Style.STROKE); q.setStrokeWidth(2.3f);
           c.scale(getWidth() / 24f, getHeight() / 24f); c.drawPath(PathParser.createPathFromPathData(line), q);
@@ -263,7 +275,7 @@ public class ShadeService extends AccessibilityService {
     page.setBackgroundColor(BG);
     blur = new ImageView(this); blur.setScaleType(ImageView.ScaleType.FIT_START); root.addView(blur, -1, -1);
     root.addView(page, -1, -1);
-    if (sp().getInt("style", 0) >= 1) { makeNotes(); one = new OneUi(this); return; }
+    if (sp().getInt("style", 0) >= 1) { makeNotes(); one = sp().getInt("style", 0) == 2 ? new Ios(this) : new OneUi(this); return; }
     float cell = (W / d - 32 - 27) / 4f;
 
     clock = text("", 42); put(clock, 16, 6, -1, -1);
@@ -330,7 +342,7 @@ public class ShadeService extends AccessibilityService {
   void begin(MotionEvent e) {
     if (anim != null) anim.cancel();
     dragging = true; paging = false; downX = e.getRawX(); downY = e.getRawY(); startP = p; vel = VelocityTracker.obtain(); vel.addMovement(e);
-    if (p == 0 && ios()) one.notesMode(e.getRawX() < W / 2f);
+    if (p == 0 && ios()) { one.corner = e.getRawX() < W / 2f; one.notesMode(false); }
     if (p == 0) { snapshot(); root.setVisibility(View.VISIBLE); refresh(); }
   }
   void snapshot() {
@@ -367,8 +379,8 @@ public class ShadeService extends AccessibilityService {
     }
     if (one != null && startP == 1 && e.getRawY() - downY > dp(30)) { if (anim == null || !anim.isRunning()) go(2); dragging = false; return true; }
     if (e.getAction() == 2) set(Math.max(0, Math.min(2, startP + (e.getRawY() - downY) / dp(220))));
-    if ((e.getAction() == 1) && ios() && startP == 1 && Math.abs(dx) > dp(60) && Math.abs(dx) > Math.abs(e.getRawY() - downY)) {
-      dragging = false; one.notesMode(dx < 0); set(1); return true;
+    if ((e.getAction() == 1) && ios() && Math.abs(dx) > dp(60) && Math.abs(dx) > Math.abs(e.getRawY() - downY)) {
+      dragging = false; one.notesMode(dx > 0); if (p < 1) go(1); else set(1); return true;
     }
     if (e.getAction() == 1 || e.getAction() == 3) {
       dragging = false; vel.computeCurrentVelocity(1000); float v = vel.getYVelocity();
@@ -900,7 +912,8 @@ public class ShadeService extends AccessibilityService {
       was = on;
       if (ios()) {
         int tone = id.equals("data") ? 0xFF30D158 : id.equals("plane") ? 0xFFFF9F0A : id.equals("wifi") || id.equals("bt") || id.equals("cast") ? 0xFF0A84FF : -1;
-        back.setColor(span == 1 && on ? tone : 0x38FFFFFF); back.setCornerRadius(dp(34)); back.setStroke(dp(1), 0x45FFFFFF);
+        if (span == 1 && on) back.setColor(tone); else { back.setOrientation(GradientDrawable.Orientation.TL_BR); back.setColors(new int[]{0x55FFFFFF, 0x18FFFFFF, 0x30FFFFFF}); }
+        back.setCornerRadius(dp(40)); back.setStroke(dp(1), 0x66FFFFFF);
         chip.setCornerRadius(dp(40)); chip.setColor(on ? tone : 0x38FFFFFF);
         icon.setTag(on && tone == -1 ? 0xFFFF453A : -1); icon.invalidate(); return;
       }

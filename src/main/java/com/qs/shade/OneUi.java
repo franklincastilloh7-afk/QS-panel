@@ -17,11 +17,11 @@ import java.util.List;
 // Estilo One UI: panel sencillo, panel desplegado y reproductor
 class OneUi {
   final ShadeService s; final FrameLayout quick, full; final float wide, fit;
-  final List<TextView> clocks = new ArrayList<>(); final List<View> sliders = new ArrayList<>(), heads = new ArrayList<>(); FrameLayout grid; ScrollView scroll; boolean editing, ios, notes; FrameLayout big; int count; Wave seek; TextView time; final Runnable tick = this::progress;
+  final List<TextView> clocks = new ArrayList<>(); final List<View> sliders = new ArrayList<>(), heads = new ArrayList<>(); FrameLayout grid; ScrollView scroll; boolean editing, ios, notes, corner; FrameLayout big; int count; Wave seek; TextView time; final Runnable tick = this::progress;
   TextView title, artist; ImageView art; FrameLayout play; View playIcon; MediaController player;
 
   static final String BASE = "wifi:1:1,bt:1:1,media:2:3,loc:2:1,cast:2:1,plane:1:1,torch:1:1,vol:1:2,bri:1:2,record:1:1,dnd:1:1,spot:2:1,sound:1:1,dark:1:1,data:2:1,batt:2:1";
-  static final String IOS = "plane:1:1,wifi:1:1,media:2:2,data:1:1,bt:1:1,rotate:1:1,cast:1:1,bri:1:2,vol:1:2,dnd:2:1,torch:1:1,alarm:1:1,record:1:1,shot:1:1";
+  static final String IOS = "conn:2:2,media:2:2,rotate:1:1,sound:1:1,bri:1:2,vol:1:2,dnd:2:1,cast:2:1,torch:1:1,alarm:1:1,record:1:1,shot:1:1";
   int n(String key, int def) { return s.sp().getInt(s.b() + "_" + key, def); }
   OneUi(ShadeService s) {
     this.s = s; ios = s.sp().getInt("style", 0) == 2; wide = s.W / s.d; fit = n("scale", 100) / 100f;
@@ -59,8 +59,8 @@ class OneUi {
     if (v instanceof TextView) ((TextView) v).setTypeface(f);
     if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) apply(((ViewGroup) v).getChildAt(i), f);
   }
-  List<String> items() { return new ArrayList<>(java.util.Arrays.asList(s.sp().getString((s.b() + "_layout"), ios ? IOS : BASE).split(","))); }
-  void save(List<String> list) { s.sp().edit().putString((s.b() + "_layout"), android.text.TextUtils.join(",", list)).apply(); layout(); font(grid); s.refresh(); }
+  List<String> items() { return new ArrayList<>(java.util.Arrays.asList(s.sp().getString((ios ? "i_grid" : "o_layout"), ios ? IOS : BASE).split(","))); }
+  void save(List<String> list) { s.sp().edit().putString((ios ? "i_grid" : "o_layout"), android.text.TextUtils.join(",", list)).apply(); layout(); font(grid); s.refresh(); }
   void layout() {
     grid.removeAllViews(); while (s.tiles.size() > count) s.tiles.remove(count);
     float col = (wide - 24) / 4f; boolean[][] used = new boolean[200][4]; int bottom = 0;
@@ -144,7 +144,7 @@ class OneUi {
   void button(FrameLayout to, String label, String action, float x, float y, float w, float h) {
     TextView t = s.text(label, 13); t.setGravity(17); t.setBackground(s.bg(0x40FFFFFF, 24)); t.setOnClickListener(v -> {
       if (action == null) v.post(() -> edit(false));
-      else if (action.equals("reset")) { s.sp().edit().remove((s.b() + "_layout")).apply(); v.post(() -> { layout(); font(grid); s.refresh(); }); }
+      else if (action.equals("reset")) { s.sp().edit().remove((ios ? "i_grid" : "o_layout")).apply(); v.post(() -> { layout(); font(grid); s.refresh(); }); }
       else s.open(action);
     });
     place(to, t, x, y, w, h);
@@ -199,6 +199,7 @@ class OneUi {
         c.drawColor(0x40FFFFFF); q.setColor(0xF2FFFFFF);
         if (f > 0) { if (vertical) c.drawRoundRect(0, H * (1 - f), W, Math.max(H, H * (1 - f) + 2 * r), r, r, q); else c.drawRoundRect(Math.min(0, W * f - 2 * r), 0, W * f, H, r, r, q); }
         float size = s.dp(18), ix = vertical ? W / 2 - size / 2 : s.dp(14), iy = vertical ? H - size - s.dp(14) : H / 2 - size / 2;
+        if (ios) { Paint rim = new Paint(1); rim.setStyle(Paint.Style.STROKE); rim.setStrokeWidth(s.dp(1.5f)); rim.setColor(0x80FFFFFF); c.drawRoundRect(1, 1, W - 1, H - 1, r, r, rim); }
         c.save(); c.translate(ix, iy); c.scale(size / 24, size / 24);
         Paint line = new Paint(1); line.setColor(!ios ? 0xFF37505C : volume ? 0xFF0A84FF : 0xFFFFB800); line.setStyle(Paint.Style.STROKE); line.setStrokeWidth(2.2f); line.setStrokeCap(Paint.Cap.ROUND); line.setStrokeJoin(Paint.Join.ROUND);
         c.drawPath(androidx.core.graphics.PathParser.createPathFromPathData(volume ? "M3 9v6h4l5 5V4L7 9zM16 9c1.500 1.500 1.500 4.500 0 6M19 6c3 3 3 9 0 12"
